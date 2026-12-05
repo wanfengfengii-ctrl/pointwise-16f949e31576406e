@@ -19,7 +19,10 @@ from records.session import close_session, create_book_schema
 from rounds.lineup import get_turn
 from rounds.opening import create_opening_schema, open_round
 from rounds.registration import create_session_schema, read_session, register_session
-from rounds.rules import BusinessError, require_text
+from rounds.rules import Accepted, BusinessError, require_text
+from standby.main_desk import issue_grant, reconcile_grant, sign_out_fact
+from standby.spare_desk import accept_fact, install_grant, return_grant, spare_tick
+from standby.store import create_standby_schema, grant_phase
 from timing.clock import advance_clock, create_clock_schema
 from timing.coverage import create_coverage_schema, receive_evidence
 from timing.deadline import create_timing_schema
@@ -39,6 +42,7 @@ def initialize_database(database):
             create_session_schema, create_clock_schema, create_floor_schema,
             create_opening_schema, create_desk_schema, create_evidence_schema,
             create_coverage_schema, create_timing_schema, create_report_schema, create_book_schema,
+            create_standby_schema,
         ):
             create(db)
 
@@ -81,14 +85,22 @@ _POST = {
     '/receive_evidence': (_FACT | {'fact_id'}, _deliver),
     '/tick': (_ROUND | {'beat'}, tick),
     '/close_session': ({'session_id'}, close_session),
+    '/standby_grants': (_ROUND | {'grant_id'}, issue_grant),
+    '/standby_install': ({'grant_id', 'handoff'}, install_grant),
+    '/standby_fact': (_FACT | {'fact_id'}, sign_out_fact),
+    '/standby_facts': ({'grant_id', 'fact'}, accept_fact),
+    '/standby_tick': ({'grant_id', 'beat'}, spare_tick),
+    '/standby_return': ({'grant_id'}, return_grant),
+    '/standby_reconcile': ({'grant_id', 'outcome'}, reconcile_grant),
 }
 _GET = {
     '/desk_operation': (_ROUND | {'operation_id'}, restore_operation_receipt),
     '/floor_event': (_ROUND | {'action_id'}, floor_event),
     '/floor_history': (_ROUND, _history),
     '/round_report': (_ROUND, round_report),
+    '/standby_grants': ({'grant_id'}, grant_phase),
 }
-_TEXT = _ROUND | {'request_id', 'seat', 'action', 'operation_id', 'action_id'}
+_TEXT = _ROUND | {'request_id', 'seat', 'action', 'operation_id', 'action_id', 'grant_id'}
 
 
 def _query_fields(query):
@@ -176,6 +188,9 @@ class _Handler(BaseHTTPRequestHandler):
                 result = dispatch(db, self.command, self.path, body)
         except BusinessError as error:
             self._reply(error.status, {'error': {'code': error.code, 'message': str(error)}})
+            return
+        if isinstance(result, Accepted):
+            self._reply(202, result.payload)
             return
         self._reply(200, result)
 

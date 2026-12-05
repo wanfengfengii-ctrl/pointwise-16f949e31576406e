@@ -11,6 +11,13 @@ class BusinessError(ValueError):
         self.status = status
 
 
+class Accepted:
+    """Payload answered with HTTP 202: the request is on hold, not settled."""
+
+    def __init__(self, payload):
+        self.payload = payload
+
+
 def require_text(value, field):
     if not isinstance(value, str) or not value.strip():
         raise BusinessError('invalid_text', f'{field} must be a nonempty string', 422)
