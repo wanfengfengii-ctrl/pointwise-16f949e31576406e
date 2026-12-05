@@ -1,0 +1,7 @@
+{
+  "session_id": "YQ01",
+  "turns": [
+    {"turn_id": "R1", "speaker": "林岚", "quota": 2},
+    {"turn_id": "R2", "speaker": "周禾", "quota": 2}
+  ]
+}
